@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>내신 성적 분석 시스템 - 3. 대학 추천 및 9등급 환산 리포트</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans KR & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Noto+Sans+KR:wght@400;500;700;900&amp;display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background-color: #ffffff;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col justify-between">
+
+    <!-- 상단 네비게이션 바 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-40 no-print">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold text-lg shadow-sm">
+                    G
+                </div>
+                <span class="font-bold text-lg tracking-tight text-slate-900">GradeLens <span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full ml-1">내신분석</span></span>
+            </div>
+            
+            <!-- 3개 웹 페이지 진행 상태 (index.html / about.html / menu.html) -->
+            <nav class="flex space-x-1 bg-slate-100 p-1 rounded-xl">
+                <a href="index.html" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-white/60 transition">
+                    1. 표지 (학생 정보)
+                </a>
+                <a href="about.html" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-white/60 transition">
+                    2. 등급·성취도 및 학점 분석
+                </a>
+                <a href="menu.html" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-indigo-600 shadow-sm">
+                    3. 종합 리포트 &amp; 대학 추천
+                </a>
+            </nav>
+
+            <!-- 학생 정보 배지 -->
+            <div id="student-badge" class="hidden sm:block text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-full border border-indigo-100">
+                학생 정보 확인 중...
+            </div>
+        </div>
+    </header>
+
+    <!-- 알림 토스트 박스 -->
+    <div id="toast-box" class="fixed bottom-6 right-6 z-50 hidden transition-all duration-300 no-print">
+        <div class="bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-xl flex items-center space-x-3 border border-slate-700">
+            <span id="toast-icon" class="text-indigo-400 text-lg">ℹ️</span>
+            <p id="toast-message" class="text-sm font-medium"></p>
+        </div>
+    </div>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        
+        <!-- 상단 리포트 헤더 -->
+        <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-1">
+                <div class="flex items-center space-x-2">
+                    <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-md">Step 03 · Final Report</span>
+                    <span class="text-xs text-slate-400">2022 개정 5등급제 → 기존 9등급제 누적백분위 환산</span>
+                </div>
+                <h1 id="report-title" class="text-2xl sm:text-3xl font-black text-slate-900">
+                    맞춤형 대입 지원 가능 대학 분석 리포트
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500">
+                    5등급제는 입시 표본이 적기 때문에, 각 등급의 누적 백분위를 기준으로 <strong>기존 9등급제 환산 등급</strong>을 산출하여 지원 가능 대학을 추천합니다.
+                </p>
+            </div>
+            <div class="flex items-center space-x-2 no-print">
+                <button onclick="loadDemoIfEmpty()" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl transition">
+                    📊 예시 성적 불러오기
+                </button>
+                <button onclick="window.print()" class="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl shadow-sm transition">
+                    🖨️ 리포트 인쇄/PDF
+                </button>
+            </div>
+        </div>
+
+        <!-- 핵심 비교 카드: 5등급제 원점수 등급 vs 9등급제 환산 등급 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 왼쪽: 5등급 -> 9등급 환산 결과 카드 (5칸) -->
+            <div class="lg:col-span-5 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-7 shadow-xl flex flex-col justify-between space-y-6 relative overflow-hidden">
+                <div class="absolute -bottom-16 -right-16 w-48 h-48 bg-indigo-500 opacity-20 rounded-full blur-2xl"></div>
+
+                <div class="relative z-10 flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">등급 체계 정밀 환산</span>
+                    <span id="credit-summary-badge" class="text-xs bg-white/10 px-3 py-1 rounded-full font-semibold">
+                        총 0학점 반영
+                    </span>
+                </div>
+
+                <div class="relative z-10 grid grid-cols-2 gap-4 items-center py-2">
+                    <!-- 2022 개정 5등급제 -->
+                    <div class="bg-white/5 border border-white/10 rounded-2xl p-4 text-center">
+                        <p class="text-xs text-slate-300">2022 개정 (5등급제)</p>
+                        <p class="text-3xl font-black text-white mt-1"><span id="grade-5-val">-</span><span class="text-sm font-normal text-slate-300 ml-0.5">등급</span></p>
+                        <p id="percentile-val" class="text-[11px] text-indigo-300 mt-1">상위 -% 수준</p>
+                    </div>
+
+                    <!-- 기존 9등급제 환산 -->
+                    <div class="bg-indigo-600/30 border border-indigo-400/50 rounded-2xl p-4 text-center shadow-inner">
+                        <p class="text-xs text-indigo-200 font-bold">기존 9등급제 환산</p>
+                        <p class="text-3xl font-black text-amber-300 mt-1"><span id="grade-9-val">-</span><span class="text-sm font-normal text-indigo-200 ml-0.5">등급</span></p>
+                        <p class="text-[11px] text-indigo-100 mt-1">입시 데이터 비교 기준</p>
+                    </div>
+                </div>
+
+                <!-- 환산 원리 설명 박스 -->
+                <div class="relative z-10 bg-white/5 rounded-2xl p-4 text-xs text-slate-300 leading-relaxed space-y-1.5 border border-white/10">
+                    <p class="font-bold text-white">📐 왜 9등급제로 환산하나요?</p>
+                    <p>
+                        5등급제 <strong>1등급(상위 10%)</strong>은 기존 9등급제의 <strong>1등급(4%)~2등급(11%)</strong> 구간에 해당하며, <strong>2등급(상위 34%)</strong>은 기존 <strong>3~4등급</strong> 구간에 해당합니다. 누적 백분위 보간법을 통해 기존 입시 결과와 정확히 비교합니다.
+                    </p>
+                </div>
+            </div>
+
+            <!-- 오른쪽: 5등급 vs 9등급 누적 비율 비교표 & 희망 계열 선택 (7칸) -->
+            <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm flex flex-col justify-between space-y-5">
+                <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-base font-bold text-slate-900">📊 5등급제 ↔ 9등급제 누적 백분위 매핑 기준</h2>
+                        <span class="text-xs text-slate-400">교육부 2022 개정 교육과정 기준</span>
+                    </div>
+
+                    <!-- 시각적 등급 구간 비교표 -->
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-center text-xs border-collapse rounded-xl overflow-hidden">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-600 font-bold">
+                                    <th class="py-2.5 px-2 border border-slate-200">5등급제</th>
+                                    <th class="py-2.5 px-2 border border-slate-200 text-indigo-700 bg-indigo-50">1등급 (10%)</th>
+                                    <th class="py-2.5 px-2 border border-slate-200">2등급 (34%)</th>
+                                    <th class="py-2.5 px-2 border border-slate-200">3등급 (66%)</th>
+                                    <th class="py-2.5 px-2 border border-slate-200">4등급 (90%)</th>
+                                    <th class="py-2.5 px-2 border border-slate-200">5등급 (100%)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="py-2.5 px-2 border border-slate-200 font-bold bg-slate-50">기존 9등급 환산</td>
+                                    <td class="py-2.5 px-2 border border-slate-200 font-bold text-indigo-700 bg-indigo-50/40">1.0 ~ 2.4등급</td>
+                                    <td class="py-2.5 px-2 border border-slate-200 font-semibold">2.5 ~ 4.2등급</td>
+                                    <td class="py-2.5 px-2 border border-slate-200 font-semibold">4.3 ~ 6.3등급</td>
+                                    <td class="py-2.5 px-2 border border-slate-200 font-semibold">6.4 ~ 8.1등급</td>
+                                    <td class="py-2.5 px-2 border border-slate-200 font-semibold">8.2 ~ 9.0등급</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 희망 진로 계열 선택 버튼 -->
+                <div class="pt-3 border-t border-slate-100 space-y-2.5 no-print">
+                    <label class="block text-xs font-bold text-slate-700">🎯 희망 진로·전공 계열 선택 (맞춤 학과 추천)</label>
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <button onclick="setMajorTrack('sw')" id="btn-track-sw" class="track-btn py-2.5 px-3 rounded-xl text-xs font-bold border-2 border-indigo-600 bg-indigo-50 text-indigo-700 transition">
+                            💻 SW · 공학 · 자연
+                        </button>
+                        <button onclick="setMajorTrack('hum')" id="btn-track-hum" class="track-btn py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 transition">
+                            🏛️ 인문 · 상경 · 사회
+                        </button>
+                        <button onclick="setMajorTrack('med')" id="btn-track-med" class="track-btn py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 transition">
+                            🧬 의약 · 생명 · 보건
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 대학교 추천 섹션 (소신 / 적정 / 안정 3단계) -->
+        <div class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900">🎓 9등급제 환산 기준 추천 대학 라인업</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">학생부교과 및 학생부종합 전형의 최근 입시 결과(9등급제 기준)를 바탕으로 분석한 추천 대학입니다.</p>
+                </div>
+                <span id="current-track-label" class="text-xs font-bold bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-full self-start sm:self-auto">
+                    선택 계열: SW · 공학 · 자연
+                </span>
+            </div>
+
+            <!-- 3단계 대학 카드 그리드 -->
+            <div id="university-cards-container" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- JS로 동적 렌더링 (소신 지원 / 적정 지원 / 안정 지원) -->
+            </div>
+        </div>
+
+        <!-- 하단 입시 전략 조언 & 이전 페이지 이동 -->
+        <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-start space-x-3">
+                <span class="text-2xl">🧭</span>
+                <div class="space-y-1">
+                    <h3 class="text-sm font-bold text-slate-900">2022 개정 교육과정 대입 전략 요약</h3>
+                    <p id="strategy-comment" class="text-xs text-slate-600 leading-relaxed">
+                        2번 웹(about.html)에서 성적을 입력하면 학생의 학점 가중 등급과 진로 선택 과목 성취도를 종합한 맞춤형 입시 전략이 표시됩니다.
+                    </p>
+                </div>
+            </div>
+            <a href="about.html" class="no-print whitespace-nowrap bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-4 py-3 rounded-xl transition">
+                ← 2번 웹(about)에서 성적 수정하기
+            </a>
+        </div>
+
+    </main>
+
+    <!-- 푸터 -->
+    <footer class="bg-white border-t border-slate-200 py-5 mt-8">
+        <div class="max-w-6xl mx-auto px-4 text-center text-xs text-slate-400">
+            소프트웨어와 생활 수행평가 · 3페이지: 9등급제 환산 및 맞춤형 대학 추천 리포트
+        </div>
+    </footer>
+
+    <!-- 자바스크립트 로직 -->
+    <script>
+        let subjects = [];
+        let selectedTrack = 'sw'; // 기본 선택 계열: SW/공학/자연
+
+        // 9등급제 환산 등급 구간별 대학 데이터베이스
+        const universityDB = [
+            {
+                maxGrade9: 1.55,
+                reach: [
+                    { name: "서울대학교", major: { sw: "컴퓨터공학부 · 전기정보공학부", hum: "경제학부 · 경영대학", med: "의예과 · 약학계열" }, cut: "1.1 ~ 1.4등급" },
+                    { name: "KAIST / 연세대학교", major: { sw: "전산학부 · 인공지능학과", hum: "응용통계학과 · 경영학과", med: "의예과 · 치의예과" }, cut: "1.2 ~ 1.5등급" }
+                ],
+                match: [
+                    { name: "고려대학교", major: { sw: "컴퓨터학과 · 데이터과학과", hum: "경영대학 · 정경대학", med: "의과대학 · 생명과학부" }, cut: "1.3 ~ 1.6등급" },
+                    { name: "성균관대학교", major: { sw: "소프트웨어학과 · 반도체시스템", hum: "글로벌경영 · 글로벌경제", med: "약학과 · 생명과학과" }, cut: "1.4 ~ 1.8등급" }
+                ],
+                safety: [
+                    { name: "서강대학교 · 한양대학교", major: { sw: "컴퓨터공학과 · 융합전자공학부", hum: "경영학부 · 파이낸스경영", med: "생명공학과 · 화학과" }, cut: "1.5 ~ 1.9등급" },
+                    { name: "중앙대학교 · 경희대학교", major: { sw: "AI학과 · 소프트웨어학부", hum: "응용통계 · 경영학부", med: "약학부 · 한의예과" }, cut: "1.7 ~ 2.1등급" }
+                ]
+            },
+            {
+                maxGrade9: 2.25,
+                reach: [
+                    { name: "성균관대학교 · 한양대학교", major: { sw: "소프트웨어학과 · 컴퓨터소프트웨어", hum: "경영학부 · 경제금융학부", med: "생명과학과 · 생명공학과" }, cut: "1.5 ~ 1.9등급" },
+                    { name: "서강대학교", major: { sw: "컴퓨터공학과 · 인공지능학과", hum: "경영학부 · 경제학과", med: "화학과 · 생명과학과" }, cut: "1.6 ~ 2.0등급" }
+                ],
+                match: [
+                    { name: "중앙대학교 · 경희대학교", major: { sw: "소프트웨어학부 · 컴퓨터공학과", hum: "경영학부 · 무역학과", med: "생명과학과 · 간호학과" }, cut: "1.8 ~ 2.2등급" },
+                    { name: "한국외국어대학교 · 서울시립대", major: { sw: "AI융합전공 · 컴퓨터과학부", hum: "행정학과 · 세무학과", med: "환경원예 · 생명과학" }, cut: "1.9 ~ 2.3등급" }
+                ],
+                safety: [
+                    { name: "건국대학교 · 동국대학교", major: { sw: "컴퓨터공학부 · AI학과", hum: "경영학과 · 경제학과", med: "시스템생명공학과 · 바이오" }, cut: "2.1 ~ 2.5등급" },
+                    { name: "홍익대학교 · 숙명여자대학교", major: { sw: "컴퓨터공학과 · 인공지능전공", hum: "경영학부 · 경제학부", med: "생명시스템학부 · 식품영양" }, cut: "2.2 ~ 2.6등급" }
+                ]
+            },
+            {
+                maxGrade9: 3.10,
+                reach: [
+                    { name: "건국대학교 · 동국대학교", major: { sw: "스마트ICT융합 · 컴퓨터공학", hum: "경영학과 · 국제통상학과", med: "의생명공학과 · 바이오" }, cut: "2.1 ~ 2.5등급" },
+                    { name: "홍익대학교 · 국민대학교", major: { sw: "컴퓨터공학과 · 소프트웨어학부", hum: "경영학부 · 재무금융", med: "바이오발효융합학과" }, cut: "2.3 ~ 2.7등급" }
+                ],
+                match: [
+                    { name: "숭실대학교 · 세종대학교", major: { sw: "컴퓨터학부 · AI융합학부", hum: "경영학부 · 경제학과", med: "의생명시스템학부 · 바이오" }, cut: "2.5 ~ 3.0등급" },
+                    { name: "인하대학교 · 아주대학교", major: { sw: "컴퓨터공학과 · 소프트웨어학과", hum: "경영학과 · 금융공학과", med: "응용화학생명공학 · 간호" }, cut: "2.6 ~ 3.1등급" }
+                ],
+                safety: [
+                    { name: "단국대학교 · 광운대학교", major: { sw: "소프트웨어학과 · 정보융합학부", hum: "경영학부 · 국제통상", med: "생명자원학부 · 보건행정" }, cut: "2.9 ~ 3.4등급" },
+                    { name: "가천대학교 · 경기대학교", major: { sw: "컴퓨터공학과 · AI·소프트웨어", hum: "경영학부 · 응용통계", med: "바이오나노학과 · 물리치료" }, cut: "3.0 ~ 3.6등급" }
+                ]
+            },
+            {
+                maxGrade9: 4.30,
+                reach: [
+                    { name: "숭실대학교 · 세종대학교", major: { sw: "글로벌미디어 · 지능기전공학", hum: "호텔관광경영 · 행정학과", med: "식품생명공학과" }, cut: "2.7 ~ 3.2등급" },
+                    { name: "단국대학교 · 명지대학교", major: { sw: "컴퓨터공학과 · 데이터테크놀로지", hum: "경영학과 · 경제학과", med: "생명과학정보학과" }, cut: "3.1 ~ 3.6등급" }
+                ],
+                match: [
+                    { name: "가천대학교 · 인천대학교", major: { sw: "소프트웨어전공 · 컴퓨터공학부", hum: "무역학부 · 경영학부", med: "생명과학부 · 운동건강학부" }, cut: "3.3 ~ 4.0등급" },
+                    { name: "상명대학교 · 한성대학교", major: { sw: "컴퓨터과학전공 · IT공과대학", hum: "경영학부 · 글로벌비즈니스", med: "생명화학공학부" }, cut: "3.5 ~ 4.2등급" }
+                ],
+                safety: [
+                    { name: "수원대학교 · 강남대학교", major: { sw: "데이터과학부 · 소프트웨어학과", hum: "경영학부 · 경제금융전공", med: "바이오화학산업학부" }, cut: "4.0 ~ 4.8등급" },
+                    { name: "용인대학교 · 한신대학교", major: { sw: "AI융합학부 · 컴퓨터과학과", hum: "경영학과 · IT경영학과", med: "물리치료 · 보건환경" }, cut: "4.2 ~ 5.0등급" }
+                ]
+            },
+            {
+                maxGrade9: 9.0,
+                reach: [
+                    { name: "가천대학교 · 상명대학교", major: { sw: "스마트보안 · 휴먼지능정보", hum: "금융경영 · 공공인재학부", med: "식품영양 · 보건관리" }, cut: "3.6 ~ 4.3등급" },
+                    { name: "경기대학교 · 수원대학교", major: { sw: "컴퓨터공학부 · 정보통신학부", hum: "관광개발 · 글로벌비즈니스", med: "생명과학과" }, cut: "4.0 ~ 4.7등급" }
+                ],
+                match: [
+                    { name: "한신대학교 · 협성대학교", major: { sw: "소프트웨어중심대학 · AI빅데이터", hum: "경영학과 · 사회복지학과", med: "보건관리학과" }, cut: "4.5 ~ 5.5등급" },
+                    { name: "평택대학교 · 오산대학교(전문학사)", major: { sw: "스마트콘텐츠 · 인공지능전공", hum: "국제물류 · 경영학과", med: "간호학과 · 보건의료" }, cut: "4.8 ~ 6.0등급" }
+                ],
+                safety: [
+                    { name: "수도권·충청권 4년제 교과/적성 전형", major: { sw: "컴퓨터소프트웨어 · 정보보안", hum: "경영 · 마케팅 · 행정학부", med: "보건행정 · 바이오식품" }, cut: "5.2 ~ 6.8등급" },
+                    { name: "수도권 주요 전문대학 (특성화 학과)", major: { sw: "컴퓨터정보계열 · AI소프트웨어", hum: "세무회계 · 항공서비스", med: "치위생 · 물리치료 · 방사선" }, cut: "5.5 ~ 7.5등급" }
+                ]
+            }
+        ];
+
+        // 페이지 로드 시 실행
+        window.onload = function () {
+            loadStudentInfo();
+            const savedSubjects = localStorage.getItem('studentSubjectsData');
+            if (savedSubjects) {
+                subjects = JSON.parse(savedSubjects);
+            }
+            updateReport();
+        };
+
+        // 1번 웹에서 저장한 학교명·이름 불러오기
+        function loadStudentInfo() {
+            const savedInfo = localStorage.getItem('studentBasicInfo');
+            const badge = document.getElementById('student-badge');
+            const title = document.getElementById('report-title');
+
+            if (savedInfo) {
+                const { school, name } = JSON.parse(savedInfo);
+                badge.textContent = `🏫 ${school} · ${name} 학생`;
+                title.textContent = `${school} ${name}님의 대입 추천 리포트`;
+            } else {
+                badge.textContent = `👤 미등록 학생`;
+            }
+        }
+
+        // 커스텀 알림 토스트
+        function showToast(message, icon = "ℹ️") {
+            const toastBox = document.getElementById('toast-box');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMsg.textContent = message;
+            toastIcon.textContent = icon;
+            toastBox.classList.remove('hidden');
+
+            setTimeout(() => {
+                toastBox.classList.add('hidden');
+            }, 3200);
+        }
+
+        // 2번 웹 데이터가 비어있을 때 시연용 샘플 불러오기
+        function loadDemoIfEmpty() {
+            subjects = [
+                { id: 1, semester: '1학년 1학기', category: '국어', name: '공통국어1', credit: 4, rank: 2, achievement: 'A' },
+                { id: 2, semester: '1학년 2학기', category: '수학', name: '공통수학2', credit: 4, rank: 1, achievement: 'A' },
+                { id: 3, semester: '2학년 1학기', category: '영어', name: '영어Ⅰ', credit: 4, rank: 2, achievement: 'A' },
+                { id: 4, semester: '2학년 2학기', category: '과학', name: '물리학', credit: 3, rank: 2, achievement: 'B' },
+                { id: 5, semester: '3학년 1학기', category: '정보/기타', name: '인공지능 기초', credit: 3, rank: 1, achievement: 'A' }
+            ];
+            localStorage.setItem('studentSubjectsData', JSON.stringify(subjects));
+            updateReport();
+            showToast("예시 성적(평균 1.61등급 / 5등급제 기준)을 불러와 대학을 분석했습니다!", "✨");
+        }
+
+        // 희망 계열 변경
+        function setMajorTrack(track) {
+            selectedTrack = track;
+            const labels = {
+                sw: "선택 계열: SW · 공학 · 자연",
+                hum: "선택 계열: 인문 · 상경 · 사회",
+                med: "선택 계열: 의약 · 생명 · 보건"
+            };
+            document.getElementById('current-track-label').textContent = labels[track];
+
+            // 버튼 스타일 업데이트
+            ['sw', 'hum', 'med'].forEach(t => {
+                const btn = document.getElementById(`btn-track-${t}`);
+                if (t === track) {
+                    btn.className = "track-btn py-2.5 px-3 rounded-xl text-xs font-bold border-2 border-indigo-600 bg-indigo-50 text-indigo-700 transition";
+                } else {
+                    btn.className = "track-btn py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 transition";
+                }
+            });
+
+            updateReport();
+        }
+
+        /**
+         * 5등급제 평균 등급(1.00 ~ 5.00)을 누적 백분위 보간법을 이용해
+         * 기존 9등급제 등급(1.00 ~ 9.00)으로 변환하는 함수
+         */
+        function convert5To9Grade(grade5) {
+            const points5 = [
+                { g5: 1.0, pct: 4.0 },
+                { g5: 1.5, pct: 12.0 },
+                { g5: 2.0, pct: 22.0 },
+                { g5: 2.5, pct: 35.0 },
+                { g5: 3.0, pct: 50.0 },
+                { g5: 3.5, pct: 64.0 },
+                { g5: 4.0, pct: 78.0 },
+                { g5: 4.5, pct: 87.0 },
+                { g5: 5.0, pct: 95.0 }
+            ];
+
+            let estPct = 50.0;
+            if (grade5 <= 1.0) {
+                estPct = 4.0;
+            } else if (grade5 >= 5.0) {
+                estPct = 95.0;
+            } else {
+                for (let i = 0; i < points5.length - 1; i++) {
+                    if (grade5 >= points5[i].g5 && grade5 <= points5[i + 1].g5) {
+                        const ratio = (grade5 - points5[i].g5) / (points5[i + 1].g5 - points5[i].g5);
+                        estPct = points5[i].pct + ratio * (points5[i + 1].pct - points5[i].pct);
+                        break;
+                    }
+                }
+            }
+
+            const cut9 = [
+                { g9: 1.0, pct: 4.0 },
+                { g9: 2.0, pct: 11.0 },
+                { g9: 3.0, pct: 23.0 },
+                { g9: 4.0, pct: 40.0 },
+                { g9: 5.0, pct: 60.0 },
+                { g9: 6.0, pct: 77.0 },
+                { g9: 7.0, pct: 89.0 },
+                { g9: 8.0, pct: 96.0 },
+                { g9: 9.0, pct: 100.0 }
+            ];
+
+            let grade9 = 1.0;
+            if (estPct <= 4.0) {
+                grade9 = 1.0 + (estPct / 4.0) * 0.4;
+            } else {
+                for (let i = 0; i < cut9.length - 1; i++) {
+                    if (estPct >= cut9[i].pct && estPct <= cut9[i + 1].pct) {
+                        const ratio = (estPct - cut9[i].pct) / (cut9[i + 1].pct - cut9[i].pct);
+                        grade9 = cut9[i].g9 + ratio;
+                        break;
+                    }
+                }
+            }
+
+            return {
+                grade9: Math.min(9.0, Math.max(1.0, grade9)),
+                percentile: estPct
+            };
+        }
+
+        // 전체 리포트 계산 및 화면 렌더링
+        function updateReport() {
+            const g5El = document.getElementById('grade-5-val');
+            const g9El = document.getElementById('grade-9-val');
+            const pctEl = document.getElementById('percentile-val');
+            const creditBadge = document.getElementById('credit-summary-badge');
+            const container = document.getElementById('university-cards-container');
+            const strategyEl = document.getElementById('strategy-comment');
+
+            if (subjects.length === 0) {
+                g5El.textContent = "-";
+                g9El.textContent = "-";
+                pctEl.textContent = "성적 데이터 없음";
+                creditBadge.textContent = "총 0학점 반영";
+                container.innerHTML = `
+                    <div class="col-span-3 bg-white border border-dashed border-slate-300 rounded-3xl p-10 text-center space-y-3">
+                        <p class="text-3xl">📭</p>
+                        <p class="text-base font-bold text-slate-700">2번 웹(about.html)에서 입력된 성적 데이터가 없습니다.</p>
+                        <p class="text-xs text-slate-500">about.html에서 과목별 등급과 학점을 입력하거나, 우측 상단의 [예시 성적 불러오기] 버튼을 눌러보세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // 학점 반영 5등급제 가중 평균 계산
+            const totalCredits = subjects.reduce((sum, s) => sum + s.credit, 0);
+            const weightedSum = subjects.reduce((sum, s) => sum + (s.rank * s.credit), 0);
+            const avgGrade5 = weightedSum / totalCredits;
+
+            // 9등급제 환산
+            const { grade9, percentile } = convert5To9Grade(avgGrade5);
+
+            g5El.textContent = avgGrade5.toFixed(2);
+            g9El.textContent = grade9.toFixed(2);
+            pctEl.textContent = `추정 상위 ${percentile.toFixed(1)}% 수준`;
+            creditBadge.textContent = `총 ${totalCredits}학점 반영`;
+
+            // 환산된 9등급제 점수에 맞는 대학 그룹 찾기
+            const matchedGroup = universityDB.find(group => grade9 <= group.maxGrade9) || universityDB[universityDB.length - 1];
+
+            // 3단계 카드 렌더링 (소신 / 적정 / 안정)
+            const tiers = [
+                { title: "🔥 소신 지원 (상향)", badgeClass: "bg-rose-50 text-rose-600 border-rose-200", cardBorder: "border-rose-100", list: matchedGroup.reach },
+                { title: "✅ 적정 지원 (합격권)", badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200", cardBorder: "border-indigo-200 ring-2 ring-indigo-500/10", list: matchedGroup.match },
+                { title: "🛡️ 안정 지원 (하향)", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200", cardBorder: "border-emerald-100", list: matchedGroup.safety }
+            ];
+
+            container.innerHTML = '';
+            tiers.forEach(tier => {
+                let itemsHtml = '';
+                tier.list.forEach(uni => {
+                    itemsHtml += `
+                        <div class="bg-slate-50 rounded-2xl p-4 space-y-1.5 border border-slate-100">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-slate-900 text-sm">${uni.name}</span>
+                                <span class="text-[11px] font-semibold text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200">${uni.cut}</span>
+                            </div>
+                            <p class="text-xs text-indigo-600 font-medium">${uni.major[selectedTrack]}</p>
+                        </div>
+                    `;
+                });
+
+                container.innerHTML += `
+                    <div class="bg-white rounded-3xl p-6 border ${tier.cardBorder} shadow-sm flex flex-col justify-between space-y-4">
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold px-3 py-1 rounded-full border ${tier.badgeClass}">
+                                    ${tier.title}
+                                </span>
+                            </div>
+                            <div class="space-y-3">
+                                ${itemsHtml}
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-slate-400 pt-2 border-t border-slate-100">
+                            * 9등급제 환산 ${grade9.toFixed(2)}등급 기준 전년도 입결 참고
+                        </p>
+                    </div>
+                `;
+            });
+
+            // A 성취도 비율에 따른 맞춤형 입시 전략 코멘트 생성
+            const aCredits = subjects.filter(s => s.achievement === 'A').reduce((sum, s) => sum + s.credit, 0);
+            const aRatio = Math.round((aCredits / totalCredits) * 100);
+
+            strategyEl.innerHTML = `
+                현재 학생의 5등급제 학점 평균 <strong>${avgGrade5.toFixed(2)}등급</strong>은 기존 9등급제 기준 약 <strong>${grade9.toFixed(2)}등급(상위 ${percentile.toFixed(1)}%)</strong>에 해당합니다. 
+                전체 이수 학점 중 성취도 A 비율이 <strong>${aRatio}%</strong>이므로, 학생부교과전형뿐만 아니라 진로선택과목 성취도와 세특 역량을 평가하는 <strong>학생부종합전형</strong>을 함께 노려보는 것이 유리합니다.
+            `;
+        }
+    </script>
+</body></html>
